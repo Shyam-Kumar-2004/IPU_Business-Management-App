@@ -41,13 +41,34 @@ const SEED_ITEMS = [
   ['Kurma', 20, 9, 0.5],
 ];
 
+export const DEFAULT_PIN = '2004';
+
+export function createBlankData() {
+  return {
+    pin: DEFAULT_PIN,
+    branches: [...DEFAULT_BRANCHES],
+    items: SEED_ITEMS.map((x, i) => ({
+      id: `i${i}`,
+      name: x[0],
+      rate: x[1],
+      cost: x[2],
+      sc: x[3],
+    })),
+    sales: {},
+    pay: {},
+    exp: [],
+    nid: 1,
+    iid: 20,
+  };
+}
+
 export function createSeedData() {
   let s = 7;
   const rn = () => (s = (s * 16807) % 2147483647) / 2147483647;
   const today = getTodayISO();
 
   const data = {
-    pin: '1234',
+    pin: DEFAULT_PIN,
     branches: [...DEFAULT_BRANCHES],
     items: [],
     sales: {},

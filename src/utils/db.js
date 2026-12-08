@@ -1,7 +1,7 @@
-import { DEFAULT_BRANCHES, STORAGE_KEY, createSeedData } from './store';
+import { DEFAULT_BRANCHES, DEFAULT_PIN, STORAGE_KEY, createBlankData } from './store';
 
 const DB_NAME = 'ipu_business_db';
-const DB_VERSION = 1;
+const DB_VERSION = 2;
 
 function openDB() {
   return new Promise((resolve, reject) => {
@@ -33,6 +33,28 @@ function openDB() {
         const expStore = db.createObjectStore('exp', { keyPath: 'id' });
         expStore.createIndex('d', 'd', { unique: false });
         expStore.createIndex('b', 'b', { unique: false });
+      }
+
+      // Reset v1 demo data to clean blank register with owner PIN 2004
+      if (event.oldVersion > 0 && event.oldVersion < 2) {
+        const tx = event.target.transaction;
+        const blank = createBlankData();
+        tx.objectStore('kv').clear();
+        tx.objectStore('sales').clear();
+        tx.objectStore('pay').clear();
+        tx.objectStore('exp').clear();
+        tx.objectStore('kv').put({
+          key: 'config',
+          pin: blank.pin,
+          branches: blank.branches,
+          nid: blank.nid,
+          iid: blank.iid,
+        });
+        try {
+          localStorage.removeItem(STORAGE_KEY);
+        } catch {
+          // Ignore
+        }
       }
     };
 
@@ -77,7 +99,7 @@ export async function replaceAllInDB(data) {
 
   tx.objectStore('kv').put({
     key: 'config',
-    pin: data.pin || '1234',
+    pin: data.pin || DEFAULT_PIN,
     branches: data.branches?.length ? data.branches : [...DEFAULT_BRANCHES],
     nid: data.nid || 1,
     iid: data.iid || 20,
@@ -136,7 +158,7 @@ export async function loadAllFromDB() {
       });
 
       return {
-        pin: config.pin || '1234',
+        pin: config.pin || DEFAULT_PIN,
         branches: config.branches?.length ? config.branches : [...DEFAULT_BRANCHES],
         items,
         sales,
@@ -147,38 +169,12 @@ export async function loadAllFromDB() {
       };
     }
 
-    // Migrate from localStorage if available, else seed fresh 90-day data
-    let initial = null;
-    try {
-      const legacy = localStorage.getItem(STORAGE_KEY);
-      if (legacy) {
-        const parsed = JSON.parse(legacy);
-        if (parsed && Array.isArray(parsed.items)) {
-          if (!Array.isArray(parsed.branches) || !parsed.branches.length) {
-            parsed.branches = [...DEFAULT_BRANCHES];
-          }
-          initial = parsed;
-        }
-      }
-    } catch {
-      // Ignore malformed legacy storage
-    }
-
-    if (!initial) {
-      initial = createSeedData();
-    }
-
+    const initial = createBlankData();
     await replaceAllInDB(initial);
     return initial;
   } catch (err) {
-    console.warn('IndexedDB unavailable, falling back to localStorage:', err);
-    try {
-      const raw = localStorage.getItem(STORAGE_KEY);
-      if (raw) return JSON.parse(raw);
-    } catch {
-      // Ignore
-    }
-    return createSeedData();
+    console.warn('IndexedDB unavailable, falling back to blank register:', err);
+    return createBlankData();
   }
 }
 
@@ -250,7 +246,7 @@ export async function saveConfigToDB(partial) {
   const kvStore = tx.objectStore('kv');
   const existing = (await getFromStore(kvStore, 'config')) || {
     key: 'config',
-    pin: '1234',
+    pin: DEFAULT_PIN,
     branches: [...DEFAULT_BRANCHES],
     nid: 1,
     iid: 20,

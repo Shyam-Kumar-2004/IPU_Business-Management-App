@@ -3,7 +3,7 @@
 A modern, responsive, offline-first multi-branch restaurant business register built with React and Vite.
 
 ## Features
-- **Owner PIN Lock**: Quick numeric keypad & keyboard unlock (default PIN: `1234`, changeable in Settings).
+- **Owner PIN Lock**: Quick numeric keypad & keyboard unlock (changeable anytime in Settings).
 - **Dashboard**: Daily and monthly KPIs, live branch collection status, and interactive SVG charts.
 - **Daily Stock & Sales Register**: Automatic opening stock carry-over from previous closing, `+/-` steppers, live stock validation, and Cash/UPI/Other collection balancing.
 - **Branch & Common Expenses**: Category tracking, quick-fill chips, duplicate entry prevention, inline editing, and COGS vs. stock purchase separation.

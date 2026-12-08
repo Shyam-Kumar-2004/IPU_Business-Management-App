@@ -278,7 +278,7 @@ export default function App() {
   if (!unlocked) {
     return (
       <PinLock
-        expectedPin={data.pin || '1234'}
+        expectedPin={data.pin}
         onUnlock={() => setUnlocked(true)}
       />
     );

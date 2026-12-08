@@ -66,7 +66,7 @@ export default function PinLock({ expectedPin, onUnlock }) {
           onKeyDown={(e) => {
             if (e.key === 'Enter') handleSubmit();
           }}
-          placeholder="Enter PIN (default: 1234)"
+          placeholder="Enter Owner PIN"
           autoFocus
           style={{
             width: '100%',
@@ -129,7 +129,7 @@ export default function PinLock({ expectedPin, onUnlock }) {
         </div>
 
         <p className="muted" style={{ marginTop: 16, fontSize: '0.78rem' }}>
-          First-time PIN is <b>1234</b>. Change it anytime in Items &amp; Backup.
+          Authorized owner access only.
         </p>
       </div>
     </div>
