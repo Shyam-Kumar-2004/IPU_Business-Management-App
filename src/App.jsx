@@ -18,9 +18,17 @@ import {
   THEME_KEY,
   createSeedData,
   getBranches,
-  loadData,
-  saveData,
 } from './utils/store';
+import {
+  deleteExpenseFromDB,
+  deleteItemFromDB,
+  loadAllFromDB,
+  putExpenseToDB,
+  putItemToDB,
+  replaceAllInDB,
+  saveConfigToDB,
+  saveRegisterToDB,
+} from './utils/db';
 import { formatDateDisplay, getTodayISO } from './utils/format';
 import PinLock from './components/PinLock';
 import DashboardView from './components/DashboardView';
@@ -42,16 +50,28 @@ const TABS = [
 
 export default function App() {
   const today = getTodayISO();
-  const [data, setData] = useState(() => loadData());
+  const [data, setData] = useState(null);
   const [unlocked, setUnlocked] = useState(false);
   const [tab, setTab] = useState('dash');
   const [date, setDate] = useState(today);
-  const [branch, setBranch] = useState(() => getBranches(loadData())[0]);
+  const [branch, setBranch] = useState('Branch 1');
   const [year, setYear] = useState(() => Number(today.slice(0, 4)));
   const [month, setMonth] = useState(() => today.slice(0, 7));
   const [theme, setTheme] = useState(() => localStorage.getItem(THEME_KEY) || 'system');
   const [toastMsg, setToastMsg] = useState('');
   const [csvModal, setCsvModal] = useState(null);
+
+  useEffect(() => {
+    let active = true;
+    loadAllFromDB().then((loaded) => {
+      if (!active) return;
+      setData(loaded);
+      setBranch(getBranches(loaded)[0]);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   useEffect(() => {
     const root = document.documentElement;
@@ -74,11 +94,7 @@ export default function App() {
   }, [toastMsg]);
 
   const commitData = (updater) => {
-    setData((prev) => {
-      const next = typeof updater === 'function' ? updater(prev) : updater;
-      saveData(next);
-      return next;
-    });
+    setData((prev) => (typeof updater === 'function' ? updater(prev) : updater));
   };
 
   const handleSaveRegister = (d, b, entry, pay) => {
@@ -88,23 +104,30 @@ export default function App() {
       sales: { ...prev.sales, [key]: entry },
       pay: { ...prev.pay, [key]: pay },
     }));
+    saveRegisterToDB(d, b, entry, pay).catch(() => showToast('DB save error'));
     showToast(`Saved for ${b} – ${formatDateDisplay(d)}`);
   };
 
   const handleAddExpense = (payload) => {
+    const id = data.nid || 1;
+    const nextNid = id + 1;
+    const newExp = { id, ...payload };
     commitData((prev) => ({
       ...prev,
-      nid: (prev.nid || 1) + 1,
-      exp: [...prev.exp, { id: prev.nid || 1, ...payload }],
+      nid: nextNid,
+      exp: [...prev.exp, newExp],
     }));
+    putExpenseToDB(newExp, nextNid).catch(() => showToast('DB save error'));
     showToast('Expense saved');
   };
 
   const handleUpdateExpense = (id, payload) => {
+    const updated = { id, ...payload };
     commitData((prev) => ({
       ...prev,
       exp: prev.exp.map((e) => (e.id === id ? { ...e, ...payload } : e)),
     }));
+    putExpenseToDB(updated).catch(() => showToast('DB update error'));
     showToast('Expense updated');
   };
 
@@ -113,31 +136,32 @@ export default function App() {
       ...prev,
       exp: prev.exp.filter((e) => e.id !== id),
     }));
+    deleteExpenseFromDB(id).catch(() => showToast('DB delete error'));
     showToast('Expense deleted');
   };
 
   const handleUpdateItem = (id, field, value) => {
+    const existing = data.items.find((item) => item.id === id);
+    if (!existing) return;
+    const updatedItem = { ...existing, [field]: value };
     commitData((prev) => ({
       ...prev,
-      items: prev.items.map((item) =>
-        item.id === id ? { ...item, [field]: value } : item
-      ),
+      items: prev.items.map((item) => (item.id === id ? updatedItem : item)),
     }));
+    putItemToDB(updatedItem).catch(() => showToast('DB update error'));
     showToast('Item updated');
   };
 
   const handleAddItem = () => {
-    commitData((prev) => {
-      const nextIid = (prev.iid || 20) + 1;
-      return {
-        ...prev,
-        iid: nextIid,
-        items: [
-          ...prev.items,
-          { id: `i${prev.iid || 20}`, name: 'New item', rate: 10, cost: 5 },
-        ],
-      };
-    });
+    const curIid = data.iid || 20;
+    const nextIid = curIid + 1;
+    const newItem = { id: `i${curIid}`, name: 'New item', rate: 10, cost: 5 };
+    commitData((prev) => ({
+      ...prev,
+      iid: nextIid,
+      items: [...prev.items, newItem],
+    }));
+    putItemToDB(newItem, nextIid).catch(() => showToast('DB save error'));
     showToast('New item added');
   };
 
@@ -146,6 +170,7 @@ export default function App() {
       ...prev,
       items: prev.items.filter((i) => i.id !== id),
     }));
+    deleteItemFromDB(id).catch(() => showToast('DB delete error'));
     showToast('Item removed');
   };
 
@@ -157,36 +182,37 @@ export default function App() {
       return;
     }
 
-    commitData((prev) => {
-      const nextBranches = getBranches(prev).map((b) => (b === oldName ? newName : b));
-      const nextSales = {};
-      for (const k in prev.sales) {
-        const [d, b] = k.split('|');
-        nextSales[`${d}|${b === oldName ? newName : b}`] = prev.sales[k];
-      }
-      const nextPay = {};
-      for (const k in prev.pay) {
-        const [d, b] = k.split('|');
-        nextPay[`${d}|${b === oldName ? newName : b}`] = prev.pay[k];
-      }
-      const nextExp = prev.exp.map((e) =>
-        e.b === oldName ? { ...e, b: newName } : e
-      );
-      return {
-        ...prev,
-        branches: nextBranches,
-        sales: nextSales,
-        pay: nextPay,
-        exp: nextExp,
-      };
-    });
+    const nextBranches = branches.map((b) => (b === oldName ? newName : b));
+    const nextSales = {};
+    for (const k in data.sales) {
+      const [d, b] = k.split('|');
+      nextSales[`${d}|${b === oldName ? newName : b}`] = data.sales[k];
+    }
+    const nextPay = {};
+    for (const k in data.pay) {
+      const [d, b] = k.split('|');
+      nextPay[`${d}|${b === oldName ? newName : b}`] = data.pay[k];
+    }
+    const nextExp = data.exp.map((e) =>
+      e.b === oldName ? { ...e, b: newName } : e
+    );
+    const nextData = {
+      ...data,
+      branches: nextBranches,
+      sales: nextSales,
+      pay: nextPay,
+      exp: nextExp,
+    };
 
+    commitData(nextData);
+    replaceAllInDB(nextData).catch(() => showToast('DB update error'));
     if (branch === oldName) setBranch(newName);
     showToast(`Renamed ${oldName} to ${newName}`);
   };
 
   const handleChangePin = (pin) => {
     commitData((prev) => ({ ...prev, pin }));
+    saveConfigToDB({ pin }).catch(() => showToast('DB save error'));
     showToast('Owner PIN updated');
   };
 
@@ -195,21 +221,24 @@ export default function App() {
       restored.branches = getBranches(data);
     }
     commitData(restored);
+    replaceAllInDB(restored).catch(() => showToast('DB restore error'));
     setBranch(restored.branches[0]);
     showToast('Backup restored successfully');
   };
 
   const handleClearAllData = () => {
-    commitData((prev) => ({
-      pin: prev.pin,
-      branches: getBranches(prev),
-      items: prev.items,
+    const cleared = {
+      pin: data.pin,
+      branches: getBranches(data),
+      items: data.items,
       sales: {},
       pay: {},
       exp: [],
       nid: 1,
-      iid: prev.iid || 20,
-    }));
+      iid: data.iid || 20,
+    };
+    commitData(cleared);
+    replaceAllInDB(cleared).catch(() => showToast('DB clear error'));
     showToast('All register data cleared');
   };
 
@@ -217,6 +246,7 @@ export default function App() {
     const seeded = createSeedData();
     seeded.pin = data.pin;
     commitData(seeded);
+    replaceAllInDB(seeded).catch(() => showToast('DB seed error'));
     setBranch(seeded.branches[0]);
     showToast('90-day sample dataset loaded');
   };
@@ -232,6 +262,18 @@ export default function App() {
     setTab(targetTab);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
+
+  if (!data) {
+    return (
+      <div className="pin-screen">
+        <div className="pin-card" style={{ padding: '36px 24px' }}>
+          <Leaf size={28} style={{ color: 'var(--accent)', marginBottom: 10 }} />
+          <h3 style={{ marginBottom: 6 }}>Loading Business Database…</h3>
+          <p className="muted" style={{ margin: 0 }}>Connecting to local IndexedDB</p>
+        </div>
+      </div>
+    );
+  }
 
   if (!unlocked) {
     return (

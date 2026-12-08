@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Plus,
   Trash2,
@@ -10,8 +10,10 @@ import {
   Moon,
   Monitor,
   Store,
+  Database,
 } from 'lucide-react';
 import { getBranches } from '../utils/store';
+import { getStorageEstimate } from '../utils/db';
 import { downloadJSON, formatINR, getTodayISO } from '../utils/format';
 
 export default function SettingsView({
@@ -32,6 +34,11 @@ export default function SettingsView({
   const [backupText, setBackupText] = useState('');
   const [newPin, setNewPin] = useState('');
   const [confirmClear, setConfirmClear] = useState(false);
+  const [storageEst, setStorageEst] = useState(null);
+
+  useEffect(() => {
+    getStorageEstimate().then(setStorageEst);
+  }, [data]);
 
   const handleRestoreText = () => {
     try {
@@ -298,6 +305,28 @@ export default function SettingsView({
           >
             Restore from Text
           </button>
+        </div>
+      </div>
+
+      {/* Database Status */}
+      <div className="card">
+        <div className="card-header">
+          <h3 className="card-title">
+            <Database size={17} style={{ color: 'var(--accent)' }} />
+            Local Database (IndexedDB)
+          </h3>
+          <span className="badge ok">Active · ipu_business_db</span>
+        </div>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 18, fontSize: '0.9rem' }}>
+          <span>Menu Items: <b>{data.items.length}</b></span>
+          <span>Daily Registers: <b>{Object.keys(data.sales || {}).length}</b></span>
+          <span>Expense Entries: <b>{(data.exp || []).length}</b></span>
+          {storageEst && (
+            <span>
+              Storage Used:{' '}
+              <b>{(storageEst.usageBytes / 1024).toFixed(1)} KB</b>
+            </span>
+          )}
         </div>
       </div>
 
